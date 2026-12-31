@@ -103,7 +103,7 @@
     "vitest": "^3.2.4"
   },
   "pnpm": {
-    "allowedBuiltDependencies": [
+    "onlyBuiltDependencies": [
       "better-sqlite3"
     ]
   },

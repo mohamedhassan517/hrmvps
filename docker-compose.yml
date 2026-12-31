@@ -1,0 +1,70 @@
+services:
+  nginx:
+    image: nginx:alpine
+    container_name: nginx-proxy
+    volumes:
+      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro # Mounted for live SSL certificates
+      - webroot:/var/www/html
+      - certbot-etc:/etc/letsencrypt:ro # Mounted for live SSL certificates
+    depends_on:
+      - app
+    networks:
+      - accounting_app
+  app:
+    image: offlineapp:latest
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      # Only this machine can reach the port; users come in through the proxy (HTTPS).
+      - "${APP_BIND:-127.0.0.1}:3000:3000"
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    env_file:
+      - .env
+    environment:
+      - NODE_ENV=production
+      - TZ=${TZ:-Africa/Cairo}
+      - PORT=${PORT:-3000}
+      - PING_MESSAGE=${PING_MESSAGE:-pong}
+      - MYSQL_HOST=${MYSQL_HOST}
+      - MYSQL_PORT=${MYSQL_PORT}
+      - MYSQL_DATABASE=${MYSQL_DATABASE}
+      - MYSQL_USER=${MYSQL_USER}
+      - MYSQL_PASSWORD=${MYSQL_PASSWORD}
+    restart: unless-stopped
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=fhrm_accounting_app"
+      - "traefik.http.routers.fhrm-ip.rule=Host(`31.97.57.250`)"
+      - "traefik.http.routers.fhrm-ip.entrypoints=websecure"
+      - "traefik.http.routers.fhrm-ip.tls=true"
+      - "traefik.http.routers.fhrm-ip.service=fhrm"
+      - "traefik.http.routers.fhrm-http.rule=Host(`31.97.57.250`)"
+      - "traefik.http.routers.fhrm-http.entrypoints=web"
+      - "traefik.http.routers.fhrm-http.middlewares=fhrm-https-redirect"
+      - "traefik.http.routers.fhrm-http.service=fhrm"
+      - "traefik.http.middlewares.fhrm-https-redirect.redirectscheme.scheme=https"
+      - "traefik.http.middlewares.fhrm-https-redirect.redirectscheme.permanent=true"
+      - "traefik.http.services.fhrm.loadbalancer.server.port=3000"
+    volumes:
+      - app_data:/app/data
+    networks:
+      - accounting_app
+  certbot:
+    image: certbot/certbot
+    container_name: certbot
+    command: certonly --webroot --webroot-path=/var/www/html --email mohamedhassanali001@gmail.com -d hrmcompany.cloud -d www.hrmcompany.cloud --agree-tos --no-eff-email
+    volumes:
+      - certbot-etc:/etc/letsencrypt
+      - certbot-var:/var/lib/letsencrypt
+      - webroot:/var/www/html
+    depends_on:
+      - nginx
+networks:
+  accounting_app: 
+volumes:
+  app_data: 
+  webroot: 
+  certbot-etc: 
+  certbot-var:
